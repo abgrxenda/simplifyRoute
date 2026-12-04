@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorten the hike</title>
+<meta name="description" content="Walk a hiking route step by step and watch steps that go back the way you came cancel out, leaving the shortest version of the route.">
+<meta property="og:title" content="Shorten the hike">
+<meta property="og:description" content="Walk a hiking route step by step and watch steps that go back the way you came cancel out, leaving the shortest version of the route.">
+<meta property="og:image" content="preview.png">
+<meta property="og:url" content="https://otek.dev/simplifyRoute/">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --font: "Cairo", "Segoe UI", system-ui, sans-serif;
+
+  --sky: #d9ebf4;
+  --ink: #18222f;
+  --muted: #4d5d6d;
+  --line: #b4c8d6;
+
+  --tile: #ffffff;
+  --tile-edge: #a9bccb;
+
+  --v: #3b6df0;
+  --v-edge: #2447b0;
+  --v-ink: #ffffff;
+  --h: #f2a03d;
+  --h-edge: #b86f12;
+  --h-ink: #2b1a05;
+
+  --ok: #1f9d63;
+  --bad: #d9486b;
+  --need: #3b6df0;
+
+  --grass: #e1edcf;
+  --dot: #a9c08a;
+  --trail-bg: #cfe0b6;
+
+  --focus: #2f6fe4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: #111925;
+    --ink: #e9eef5;
+    --muted: #a3b3c4;
+    --line: #2a394e;
+
+    --tile: #26354a;
+    --tile-edge: #0d141e;
+
+    --v: #5b8aff;
+    --v-edge: #1c3a8f;
+    --v-ink: #0b1430;
+    --h: #f5b25c;
+    --h-edge: #8a5410;
+
+    --ok: #2bc07b;
+    --bad: #ff6f8f;
+    --need: #7aa7ff;
+
+    --grass: #1b2a22;
+    --dot: #35503f;
+    --trail-bg: #243a2e;
+
+    --focus: #7aa7ff;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--sky); color: var(--ink); font: 400 1rem/1.55 var(--font); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+
+.top { padding: 40px 0 22px; }
+h1 { margin: 0; font-weight: 800; font-size: clamp(2.5rem, 9vw, 4.8rem); line-height: 1; letter-spacing: -0.035em; }
+.lede { max-width: 60ch; margin: 16px 0 0; color: var(--muted); font-size: 1.125rem; }
+section { margin-top: 28px; }
+
+/* ---------- Inputs ---------- */
+.field { display: grid; gap: 6px; max-width: 560px; }
+.field label { font-weight: 600; }
+.field input {
+  width: 100%; height: 54px; padding: 0 16px;
+  border: 2px solid var(--line); border-radius: 14px; background: var(--tile);
+  font-size: 1.2rem; font-weight: 600; letter-spacing: 0.08em;
+}
+.field input:hover { border-color: var(--muted); }
+.hint { margin: 6px 0 0; color: var(--muted); font-size: 0.92rem; }
+#msg { min-height: 1.5em; margin: 6px 0 0; color: var(--bad); font-weight: 500; }
+.presets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.presets span { margin-right: 4px; color: var(--muted); }
+.chip { min-height: 40px; padding: 7px 16px; border: 2px solid var(--line); border-radius: 999px; background: transparent; font-weight: 600; cursor: pointer; }
+.chip:hover { border-color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--sky); }
+
+/* ---------- Tiles ---------- */
+.tile {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.3em; flex: none;
+  min-width: 2.6em; height: 2.3em; padding: 0 0.6em; border-radius: 0.65em;
+  background: var(--tile); color: var(--ink);
+  font-size: 1rem; font-weight: 700; line-height: 1;
+  box-shadow: 0 3px 0 var(--tile-edge);
+  transition: opacity 0.2s, background-color 0.2s;
+}
+.tile .ar { width: 0.8em; height: 0.8em; fill: currentColor; }
+.tile.kept.v { background: var(--v); color: var(--v-ink); box-shadow: 0 3px 0 var(--v-edge); }
+.tile.kept.h { background: var(--h); color: var(--h-ink); box-shadow: 0 3px 0 var(--h-edge); }
+.tile.gone { background: transparent; color: var(--bad); box-shadow: inset 0 0 0 2px var(--bad); opacity: 0.8; text-decoration: line-through; }
+.tile.now { outline: 3px solid var(--ink); outline-offset: 2px; }
+.tile.pop { animation: pop 0.35s ease-out; }
+@keyframes pop { 0% { transform: scale(0.4); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+/* ---------- Strip ---------- */
+.strip-label, .panel-label { margin: 0 0 8px; color: var(--muted); font-size: 0.95rem; }
+.strip { display: flex; flex-wrap: wrap; gap: 8px 6px; }
+.strip .tile { font-size: 0.95rem; }
+
+/* ---------- Board: map + stack ---------- */
+.board { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); margin-top: 22px; }
+@media (min-width: 760px) { .board { grid-template-columns: minmax(0, 1fr) 210px; align-items: start; } }
+
+.map { display: block; width: 100%; height: auto; border-radius: 18px; }
+.map .terrain { fill: var(--grass); }
+.map .seg { fill: none; stroke-linecap: round; }
+.map .seg.kept { stroke: var(--ok); stroke-width: 6; }
+.map .seg.gone { stroke: var(--bad); stroke-width: 3.5; stroke-dasharray: 2 7; }
+.map .seg.now { stroke: var(--need); stroke-width: 6; }
+.map .seg.goneNow { stroke: var(--bad); stroke-width: 5; stroke-dasharray: none; }
+.map .seg.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.45s ease-out forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.map .tip { stroke: none; }
+.map .flag text { fill: var(--ink); font: 700 13px var(--font); }
+.map .flag circle { fill: var(--tile); stroke: var(--ink); stroke-width: 3; }
+.map .compass text { fill: var(--muted); font: 700 13px var(--font); }
+.map .compass path { fill: var(--muted); }
+#hiker { transition: transform 0.45s cubic-bezier(0.3, 0.6, 0.4, 1); }
+
+.legend { margin: 8px 0 0; color: var(--muted); font-size: 0.92rem; }
+.legend b { font-weight: 600; }
+.legend .k { color: var(--ok); } .legend .g { color: var(--bad); }
+
+.panel { padding: 14px; border-radius: 18px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.slot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 2.9em; margin-bottom: 14px; font-weight: 600; }
+.slot .word { font-weight: 500; color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 8px; min-height: 2.3em; }
+@media (min-width: 760px) { .stack { max-height: 360px; overflow-y: auto; padding: 4px 4px 4px 0; } }
+.stack .empty { align-self: flex-start; color: var(--muted); }
+.count { margin: 10px 0 0; color: var(--muted); font-size: 0.92rem; }
+@media (max-width: 759px) { .stack { flex-direction: row; flex-wrap: wrap; } }
+
+.status { min-height: 3.3em; margin: 18px 0 0; font-size: 1.2rem; font-weight: 500; }
+
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.icon { display: grid; place-items: center; width: 46px; height: 46px; border: 2px solid var(--line); border-radius: 50%; background: transparent; cursor: pointer; }
+.icon:hover:not(:disabled) { border-color: var(--ink); }
+.icon:disabled { opacity: 0.35; cursor: not-allowed; }
+.play { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px 0 16px; border: 0; border-radius: 999px; background: var(--ink); color: var(--sky); font-weight: 700; cursor: pointer; }
+.transport svg { width: 20px; height: 20px; fill: currentColor; }
+#scrub { flex: 1 1 140px; min-width: 120px; height: 46px; accent-color: var(--ink); }
+
+.call { margin: 18px 0 0; word-break: break-word; }
+.call code { padding: 2px 8px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 8%, transparent); font: 0.92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+.algo p { max-width: 64ch; color: var(--muted); }
+.algo summary { cursor: pointer; font-weight: 600; }
+.algo pre { margin: 12px 0 0; padding: 14px 16px; overflow-x: auto; border-radius: 12px; background: color-mix(in srgb, var(--ink) 7%, transparent); font: 0.85rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Shorten the hike</h1>
+    <p class="lede">A route is a list of steps: N, S, E and W. When a step goes straight back the way you came, the two steps cancel. Type a route and follow the hiker as the detours disappear.</p>
+  </header>
+
+  <main>
+    <section class="inputs" aria-label="Your route">
+      <div class="field">
+        <label for="route">Route, using N, S, E and W</label>
+        <input id="route" type="text" maxlength="90" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="N E W S W">
+      </div>
+      <p class="hint">Spaces and commas are optional: NEWSW works too. Up to 30 steps.</p>
+      <p id="msg" role="status"></p>
+      <div class="presets" id="presets" role="group" aria-label="Examples"><span>Try</span></div>
+    </section>
+
+    <section class="stage" aria-labelledby="stage-title">
+      <h2 id="stage-title" class="sr-only">The walk</h2>
+      <p class="strip-label">The route, step by step</p>
+      <div class="strip" id="strip"></div>
+
+      <div class="board">
+        <div>
+          <svg class="map" id="map" viewBox="0 0 560 480" role="img" aria-label="Map of the walk. North is up and east is to the right.">
+            <defs>
+              <pattern id="dots" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="2.2" fill="var(--dot)"/></pattern>
+            </defs>
+            <rect class="terrain" width="560" height="480" rx="18"/>
+            <rect id="dotfield" width="560" height="480" fill="url(#dots)"/>
+            <g class="compass" aria-hidden="true"><path d="M28 18 L36 36 L28 31 L20 36 Z"/><text x="28" y="54" text-anchor="middle">N</text></g>
+            <g id="segs"></g>
+            <g class="flag" id="start" aria-hidden="true"><circle r="7"/><text x="12" y="-10">Start</text></g>
+            <g id="hiker" aria-hidden="true">
+              <g id="hk">
+                <ellipse cx="0" cy="17" rx="11" ry="3.5" fill="#000" opacity="0.18"/>
+                <ellipse cx="-7" cy="3" rx="6" ry="9" fill="#b8742a"/>
+                <rect x="-6" y="-5" width="12" height="20" rx="6" fill="#e5584a"/>
+                <circle cx="0" cy="-12" r="6.2" fill="#f1c9a5"/>
+                <path d="M-8 -13 Q0 -21 8 -13 Z" fill="#18222f"/>
+                <path d="M7 4 L11 -9" stroke="#8a5a2b" stroke-width="2.2" stroke-linecap="round"/>
+              </g>
+            </g>
+          </svg>
+          <p class="legend"><b class="k">Green</b> steps are kept. <b class="g">Red dashed</b> steps cancelled. North is up, east is right.</p>
+        </div>
+
+        <aside class="panel" aria-labelledby="panel-title">
+          <h2 id="panel-title" class="panel-label">Current step</h2>
+          <div class="slot" id="slot"></div>
+          <p class="panel-label">Kept so far (newest first)</p>
+          <div class="stack" id="stack"></div>
+          <p class="count" id="count"></p>
+        </aside>
+      </div>
+
+      <p class="status" id="status" aria-live="polite"></p>
+      <div class="transport">
+        <button type="button" class="icon" id="btn-first" aria-label="Back to the start"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM19 5.5v13L9.5 12z"/></svg></button>
+        <button type="button" class="icon" id="btn-prev" aria-label="Previous step"><svg viewBox="0 0 24 24"><path d="M17 5l-10 7 10 7z"/></svg></button>
+        <button type="button" class="play" id="btn-play"><svg viewBox="0 0 24 24" id="play-icon"></svg><span id="play-label">Play</span></button>
+        <button type="button" class="icon" id="btn-next" aria-label="Next step"><svg viewBox="0 0 24 24"><path d="M7 5l10 7-10 7z"/></svg></button>
+        <input type="range" id="scrub" min="0" max="1" value="0" aria-label="Position in the walk">
+      </div>
+      <p class="call" id="call"></p>
+    </section>
+
+    <details class="algo">
+      <summary>How it works</summary>
+      <p>Keep a stack of the steps that have not cancelled. Take the route one step at a time. If the step is the opposite of the step on top of the stack, remove that top step and drop the new one: they cancel. Otherwise put the step on the stack. The stack always holds a route with no cancelling pair, so one pass is enough, even when a cancel brings two new steps together.</p>
+      <pre><code id="src"></code></pre>
+    </details>
+  </main>
+  <noscript><p>This demo needs JavaScript. The implementations are in the repo files.</p></noscript>
+</div>
+
+<script>
+/* ============================================================
+   The solution (identical to simplifyRoute.js in this repo)
+   ============================================================ */
+const OPPOSITE = new Map([
+  ["N", "S"],
+  ["S", "N"],
+  ["E", "W"],
+  ["W", "E"],
+]);
+
+function simplifyRoute(route) {
+  const kept = [];
+
+  for (const step of route) {
+    const opposite = OPPOSITE.get(step);
+
+    if (opposite !== undefined && kept.length > 0 && kept[kept.length - 1] === opposite) {
+      kept.pop();
+    } else {
+      kept.push(step);
+    }
+  }
+
+  return kept;
+}
+</script>
+
+<script>
+/* ============================================================
+   Demo
+   ============================================================ */
+(() => {
+  'use strict';
+
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const NS = 'http://www.w3.org/2000/svg';
+  const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MAX_STEPS = 30;
+  const VEC = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+  const ROT = { N: 0, E: 90, S: 180, W: 270 };
+  const AXIS = { N: 'v', S: 'v', E: 'h', W: 'h' };
+  const W = 560, H = 480, PAD = 56;
+
+  const PRESETS = [
+    { label: 'Nested', route: 'NEWSW' },
+    { label: 'Two cancels', route: 'NNSEWW' },
+    { label: 'All cancel', route: 'NEWS' },
+    { label: 'Square walk', route: 'NESW' },
+    { label: 'Out and back', route: 'NNEEWWSS' },
+  ];
+
+  const S = { route: [], P: null, idx: 0, playing: false, timer: 0, geo: null };
+
+  /* ---------- Plan: one frame per step ---------- */
+  function buildPlan(route) {
+    const stack = [], frames = [{ kind: 'intro', stack: [], done: 0 }];
+    const partner = new Array(route.length).fill(-1);
+    route.forEach((step, i) => {
+      const top = stack[stack.length - 1];
+      if (top !== undefined && OPPOSITE.get(step) === route[top]) {
+        stack.pop();
+        partner[i] = top; partner[top] = i;
+        frames.push({ kind: 'cancel', i, with: top, stack: stack.slice(), done: i + 1 });
+      } else {
+        frames.push({ kind: 'push', i, below: top === undefined ? null : top, stack: stack.concat(i), done: i + 1 });
+        stack.push(i);
+      }
+    });
+    frames.push({ kind: 'done', stack: stack.slice(), done: route.length });
+    const pos = [[0, 0]];
+    for (const s of route) { const p = pos[pos.length - 1]; pos.push([p[0] + VEC[s][0], p[1] + VEC[s][1]]); }
+    return { route, frames, partner, pos, result: stack.map((i) => route[i]) };
+  }
+
+  /* ---------- Small view helpers ---------- */
+  const arrow = (d) => `<svg class="ar" viewBox="0 0 12 12" style="transform:rotate(${ROT[d]}deg)" aria-hidden="true"><path d="M6 1 L11 8 H7.3 V11 H4.7 V8 H1 Z"/></svg>`;
+  const tile = (d, cls = '') => `<span class="tile ${AXIS[d]} ${cls}">${arrow(d)}${d}</span>`;
+
+  function statusText(f) {
+    const r = S.P.route;
+    if (f.kind === 'intro') return `The route has ${r.length} ${r.length === 1 ? 'step' : 'steps'}. Each step either cancels the last kept step or gets kept.`;
+    if (f.kind === 'push') {
+      const s = r[f.i];
+      return f.below === null ? `${s} is the first kept step. Nothing to cancel yet.` : `${s} is not the opposite of ${r[f.below]}, so ${s} is kept.`;
+    }
+    if (f.kind === 'cancel') return `${r[f.i]} is the opposite of ${r[f.with]}, so the two cancel out.`;
+    const res = S.P.result;
+    if (res.length === 0) return 'Every step cancelled. The simplified route is empty.';
+    const p = S.P.pos[S.P.pos.length - 1];
+    const back = p[0] === 0 && p[1] === 0;
+    return `Simplified route: ${res.join(' ')}.` + (back ? ' You end where you started, but no step sits next to its opposite, so nothing cancels.' : '');
+  }
+
+  /* ---------- Map geometry ---------- */
+  function geometry() {
+    const pos = S.P.pos;
+    const xs = pos.map((p) => p[0]), ys = pos.map((p) => p[1]);
+    const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+    const spanx = Math.max(1, maxx - minx), spany = Math.max(1, maxy - miny);
+    const u = Math.min(110, (W - 2 * PAD) / spanx, (H - 2 * PAD) / spany);
+    const ox = (W - spanx * u) / 2 - minx * u, oy = (H - spany * u) / 2 - miny * u;
+    return { u, ox, oy, px: (p) => [ox + p[0] * u, oy + p[1] * u] };
+  }
+
+  function drawMap(f, animate) {
+    const P = S.P, g = S.geo, r = P.route;
+    const keptSet = new Set(f.stack);
+    const nowI = f.kind === 'push' || f.kind === 'cancel' ? f.i : -1;
+    let out = '';
+
+    for (let j = 0; j < f.done; j++) {
+      const a = g.px(P.pos[j]), b = g.px(P.pos[j + 1]);
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+      let cls, off = 0;
+      if (keptSet.has(j)) cls = j === nowI ? 'now' : 'kept';
+      else {
+        cls = (j === nowI || j === f.with) && f.kind === 'cancel' ? 'goneNow' : 'gone';
+        off = Math.min(7, Math.max(3, g.u * 0.14)); // same side of each step's own direction, so the two steps of a pair sit on opposite sides
+      }
+      const nx = (-dy / len) * off, ny = (dx / len) * off;
+      const x1 = a[0] + nx, y1 = a[1] + ny, x2 = b[0] + nx, y2 = b[1] + ny;
+      const draw = animate && j === nowI ? ' draw' : '';
+      out += `<path class="seg ${cls}${draw}"${draw ? ' pathLength="1"' : ''} d="M${x1.toFixed(1)} ${y1.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}"/>`;
+      // direction arrow at the middle of the step
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const colour = cls === 'now' ? 'var(--need)' : cls === 'kept' ? 'var(--ok)' : 'var(--bad)';
+      const sz = Math.min(7, Math.max(4, g.u * 0.16));
+      out += `<polygon class="tip" fill="${colour}" points="${sz},0 ${-sz * 0.7},${-sz * 0.8} ${-sz * 0.7},${sz * 0.8}" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(1)})"/>`;
+    }
+    $('#segs').innerHTML = out;
+
+    // start flag and lattice follow the geometry
+    const s0 = g.px([0, 0]);
+    $('#start').setAttribute('transform', `translate(${s0[0].toFixed(1)} ${s0[1].toFixed(1)})`);
+    const pat = $('#dots');
+    pat.setAttribute('width', g.u); pat.setAttribute('height', g.u);
+    pat.setAttribute('x', g.ox); pat.setAttribute('y', g.oy);
+
+    // hiker moves to where the raw walk has reached
+    const hp = g.px(P.pos[f.done]);
+    $('#hiker').style.transform = `translate(${hp[0].toFixed(1)}px, ${hp[1].toFixed(1)}px)`;
+    $('#hk').setAttribute('transform', `scale(${Math.min(1.1, 0.6 + g.u / 80).toFixed(2)})`);
+  }
+
+  /* ---------- Rendering ---------- */
+  function render(animate) {
+    const P = S.P, f = P.frames[S.idx], r = P.route;
+    const keptSet = new Set(f.stack);
+    const nowI = f.kind === 'push' || f.kind === 'cancel' ? f.i : -1;
+
+    $('#strip').innerHTML = r.map((d, j) => {
+      let cls = '';
+      if (j < f.done) cls = keptSet.has(j) ? 'kept' : 'gone';
+      if (j === nowI) cls += ' now';
+      return tile(d, cls);
+    }).join('');
+
+    // current step slot
+    let slot = '';
+    if (f.kind === 'intro') slot = '<span class="word">Ready to start.</span>';
+    else if (f.kind === 'done') slot = '<span class="word">Finished.</span>';
+    else if (f.kind === 'push') slot = `${tile(r[f.i], 'kept now' + (animate ? ' pop' : ''))}<span class="word">kept</span>`;
+    else slot = `${tile(r[f.i], 'gone')}<span class="word">cancels</span>${tile(r[f.with], 'gone')}`;
+    $('#slot').innerHTML = slot;
+
+    $('#stack').innerHTML = f.stack.length
+      ? f.stack.slice().reverse().map((j, k) => tile(r[j], 'kept' + (animate && f.kind === 'push' && k === 0 ? ' pop' : ''))).join('')
+      : '<span class="empty">Empty</span>';
+    $('#count').textContent = f.stack.length === 1 ? '1 step kept' : `${f.stack.length} steps kept`;
+
+    $('#status').textContent = statusText(f);
+    drawMap(f, animate);
+    renderTransport();
+  }
+
+  function renderTransport() {
+    const last = S.P.frames.length - 1, atEnd = S.idx === last;
+    $('#btn-first').disabled = S.idx === 0;
+    $('#btn-prev').disabled = S.idx === 0;
+    $('#btn-next').disabled = atEnd;
+    const scrub = $('#scrub');
+    scrub.max = last; scrub.value = S.idx;
+    scrub.setAttribute('aria-valuetext', `Step ${S.idx} of ${last}`);
+    $('#play-icon').innerHTML = S.playing
+      ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>'
+      : atEnd ? '<path d="M12 5V2L7 6.5 12 11V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z"/>' : '<path d="M7 4.5l13 7.5-13 7.5z"/>';
+    $('#play-label').textContent = S.playing ? 'Pause' : atEnd ? 'Replay' : 'Play';
+  }
+
+  function go(i, animate) {
+    S.idx = Math.max(0, Math.min(S.P.frames.length - 1, i));
+    render(animate);
+  }
+
+  /* ---------- Playback ---------- */
+  function stop() { S.playing = false; clearTimeout(S.timer); }
+  function schedule() {
+    clearTimeout(S.timer);
+    if (!S.playing) return;
+    const f = S.P.frames[S.idx];
+    if (!S.P.frames[S.idx + 1]) { S.playing = false; renderTransport(); return; }
+    const delay = f.kind === 'intro' ? 800 : f.kind === 'cancel' ? 1100 : 950;
+    S.timer = setTimeout(() => { go(S.idx + 1, true); schedule(); }, delay);
+  }
+  function togglePlay() {
+    if (S.playing) { stop(); renderTransport(); return; }
+    if (S.idx === S.P.frames.length - 1) go(0, false);
+    S.playing = true; renderTransport(); schedule();
+  }
+
+  /* ---------- Inputs ---------- */
+  function parseRoute(text) {
+    const cleaned = text.replace(/[\s,;]+/g, '').toUpperCase();
+    const bad = Array.from(cleaned).find((c) => !(c in VEC));
+    return { steps: Array.from(cleaned), bad };
+  }
+
+  function setRoute(route, play) {
+    stop();
+    S.route = route;
+    S.P = buildPlan(route);
+    S.geo = geometry();
+    S.idx = play ? 0 : S.P.frames.length - 1;
+
+    const result = simplifyRoute(route);
+    const j = (v) => JSON.stringify(v).replace(/,/g, ', ');
+    $('#call').innerHTML = `<code>simplifyRoute(${j(route)})</code> returns <code>${j(result)}</code>`;
+
+    render(false);
+    document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(PRESETS[+c.dataset.i].route === route.join(''))));
+    try { history.replaceState(null, '', `#r=${route.join('')}`); } catch (e) { /* sandboxed */ }
+    if (play) { S.playing = true; renderTransport(); schedule(); }
+  }
+
+  function readInput() {
+    const msg = $('#msg');
+    const { steps, bad } = parseRoute($('#route').value);
+    if (steps.length === 0) { msg.textContent = 'Add at least one step: N, S, E or W.'; return; }
+    if (bad) { msg.textContent = `"${bad}" is not a direction. Use N, S, E and W.`; return; }
+    if (steps.length > MAX_STEPS) { msg.textContent = `Use ${MAX_STEPS} steps or fewer.`; return; }
+    msg.textContent = '';
+    setRoute(steps, false);
+  }
+
+  function loadPreset(p, play) {
+    $('#route').value = Array.from(p.route).join(' ');
+    $('#msg').textContent = '';
+    setRoute(Array.from(p.route), play);
+  }
+
+  function bind() {
+    $('#presets').insertAdjacentHTML('beforeend', PRESETS.map((p, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="false">${p.label}</button>`).join(''));
+    $('#presets').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) loadPreset(PRESETS[+b.dataset.i], true); });
+
+    let pending = 0;
+    $('#route').addEventListener('input', () => { clearTimeout(pending); pending = setTimeout(readInput, 250); });
+
+    $('#btn-play').addEventListener('click', togglePlay);
+    $('#btn-next').addEventListener('click', () => { stop(); go(S.idx + 1, true); });
+    $('#btn-prev').addEventListener('click', () => { stop(); go(S.idx - 1, false); });
+    $('#btn-first').addEventListener('click', () => { stop(); go(0, false); });
+    $('#scrub').addEventListener('input', (e) => { stop(); go(+e.target.value, false); });
+  }
+
+  /* ---------- Start ---------- */
+  function fromHash() {
+    try {
+      const m = new URLSearchParams(location.hash.slice(1)).get('r');
+      if (!m) return null;
+      const { steps, bad } = parseRoute(m);
+      return steps.length && !bad && steps.length <= MAX_STEPS ? steps : null;
+    } catch (e) { return null; }
+  }
+
+  $('#src').textContent = 'const OPPOSITE = new Map([["N", "S"], ["S", "N"], ["E", "W"], ["W", "E"]]);\n\n' + simplifyRoute.toString();
+  bind();
+  const shared = fromHash();
+  if (shared) { $('#route').value = shared.join(' '); setRoute(shared, false); }
+  else loadPreset(PRESETS[0], false);
+})();
+</script>
+</body>
+</html>
